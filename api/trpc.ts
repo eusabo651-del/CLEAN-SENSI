@@ -1,12 +1,10 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import superjson from "superjson";
+import * as licenseApi from "../server/licenses-api";
 import type { LicenseRecord } from "../server/licenses-api";
 
-type LicenseApi = typeof import("../server/licenses-api");
-let licenseApiPromise: Promise<LicenseApi> | undefined;
 function getLicenseApi() {
-  licenseApiPromise ??= import("../server/licenses-api");
-  return licenseApiPromise;
+  return licenseApi;
 }
 
 const adminKey = () => process.env.RBXIS_ADMIN_KEY?.trim() || "";
