@@ -13,22 +13,9 @@ if ("serviceWorker" in navigator) {
 const queryClient = new QueryClient();
 const trpcClient = trpc.createClient({
   links: [
-    httpLink({
-      url: "/api/trpc",
-      transformer: superjson,
-        headers() {
-          try {
-          let token = localStorage.getItem("rbxis_session_token_v3");
-          if (!token) {
-            token = sessionStorage.getItem("rbxis_session_token_v3");
-            if (token) localStorage.setItem("rbxis_session_token_v3", token);
-          }
-          if (token) return { Authorization: `Bearer ${token}` };
-        } catch {
-          // sessionStorage unavailable
-        }
-        return {};
-      },
+        httpLink({
+          url: "/api/trpc",
+          transformer: superjson,
       fetch(input, init) {
         return globalThis.fetch(input, {
           ...(init ?? {}),
