@@ -1,11 +1,63 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import superjson from "superjson";
-import * as licenseApi from "./license-client";
-import type { LicenseRecord } from "./license-client";
 
-function getLicenseApi() {
-  return licenseApi;
+type LicenseRecord = {
+  id?: string; key: string; username?: string; used: boolean; device: string; expire: number; type: string;
+  createdAt: number; activatedAt: number; expiresAt: number; status: "active" | "revoked" | "blocked"; onlineAt: number; history: unknown;
+};
+
+const LICENSE_API_BASE = "https://purpouwebdevdiscldcl.discloud.dev";
+const LICENSE_API_URL = `${LICENSE_API_BASE}/licencas`;
+const MAX_TOTAL_LICENSES = 1000;
+
+class LicenseApiError extends Error {
+  constructor(message: string, readonly httpStatus: number, readonly upstreamStatus?: number) { super(message); this.name = "LicenseApiError"; }
 }
+
+function licenseNumber(value: unknown) { return value == null || value === "" ? 0 : Number(value) || 0; }
+function normalizeLicense(value: any, requireId = false): LicenseRecord {
+  if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.key !== "string" || !value.key.trim()) {
+    throw new LicenseApiError("A API de licenças retornou um registro inválido.", 502);
+  }
+  const id = value.id == null ? undefined : String(value.id);
+  if (requireId && !id) throw new LicenseApiError("A API de licenças retornou uma licença sem ID.", 502);
+  let history = value.history ?? [];
+  if (typeof history === "string") { try { history = JSON.parse(history); } catch { history = []; } }
+  return { ...(id ? { id } : {}), key: value.key, username: value.username == null ? undefined : String(value.username), used: value.used === true || value.used === 1 || value.used === "1" || value.used === "true", device: value.device == null ? "" : String(value.device), expire: licenseNumber(value.expire), type: String(value.type ?? "perm"), createdAt: licenseNumber(value.createdAt), activatedAt: licenseNumber(value.activatedAt), expiresAt: licenseNumber(value.expiresAt), status: value.status === "revoked" || value.status === "blocked" ? value.status : "active", onlineAt: licenseNumber(value.onlineAt), history };
+}
+
+async function licenseRequest(url: string, init: any = {}): Promise<any> {
+  let response: any;
+  try {
+    response = await fetch(url, { ...init, headers: { accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers || {}) }, cache: "no-store" });
+  } catch { throw new LicenseApiError("Não foi possível conectar à API de licenças.", 503); }
+  if (!response.ok) {
+    if (response.status === 404) throw new LicenseApiError("Licença ou rota não encontrada na API.", 404, response.status);
+    if (response.status === 409) throw new LicenseApiError("Limite ou conflito informado pela API.", 409, response.status);
+    if (response.status === 429) throw new LicenseApiError("A API atingiu o limite de requisições.", 429, response.status);
+    throw new LicenseApiError(`A API respondeu com HTTP ${response.status}.`, 502, response.status);
+  }
+  try { return await response.json(); } catch { throw new LicenseApiError("A API retornou JSON inválido.", 502, response.status); }
+}
+
+async function listLicenses(): Promise<LicenseRecord[]> {
+  const rows = await licenseRequest(LICENSE_API_URL);
+  if (!Array.isArray(rows)) throw new LicenseApiError("A API não retornou uma lista de licenças.", 502);
+  return rows.map((row) => normalizeLicense(row, true));
+}
+async function createLicense(input: { username: string; type: string; expire: number; now?: number }): Promise<LicenseRecord> {
+  const rows = await listLicenses();
+  if (rows.length >= MAX_TOTAL_LICENSES) throw new LicenseApiError("O limite de 1.000 keys foi atingido.", 409);
+  const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+  const payload = { key: `CLEAN-SENSI-${input.type}-${suffix}`, username: input.username, used: false, device: "", expire: input.expire, type: input.type, createdAt: input.now ?? Math.floor(Date.now() / 1000), activatedAt: 0, expiresAt: 0, status: "active", onlineAt: 0, history: [] };
+  const result = await licenseRequest(`${LICENSE_API_BASE}/api/import`, { method: "POST", body: JSON.stringify(payload) });
+  if (!result?.success || !Array.isArray(result.items) || !result.items[0]) throw new LicenseApiError("A API não confirmou a criação da key.", 502);
+  return normalizeLicense(result.items[0], true);
+}
+async function updateLicenseById(id: string, patch: Partial<LicenseRecord>): Promise<LicenseRecord> { return normalizeLicense(await licenseRequest(`${LICENSE_API_URL}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }), true); }
+async function deleteLicenseById(id: string) { try { await licenseRequest(`${LICENSE_API_URL}/${encodeURIComponent(id)}`, { method: "DELETE" }); return { success: true as const }; } catch (error) { if (error instanceof LicenseApiError && error.upstreamStatus === 404) return { success: true as const }; throw error; } }
+async function deleteLicensesByIds(ids: string[]) { const unique = Array.from(new Set(ids.filter(Boolean))); const result = await licenseRequest(`${LICENSE_API_BASE}/api/delete-batch`, { method: "POST", body: JSON.stringify({ ids: unique }) }); return { success: true as const, count: Number(result?.count ?? unique.length) }; }
+function getLicenseApi() { return { listLicenses, createLicense, updateLicenseById, deleteLicenseById, deleteLicensesByIds }; }
 
 const adminKey = () => process.env.RBXIS_ADMIN_KEY?.trim() || "";
 const DURATION_UNITS = ["hours", "days", "weeks", "months", "years"] as const;
