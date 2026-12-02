@@ -89,15 +89,14 @@ function retryDelay(response: Response) {
 }
 
 async function requestJson<T>(url: URL, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  headers.set("accept", "application/json");
-  if (init.body !== undefined && init.body !== null) headers.set("content-type", "application/json");
-
   for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let response: Response;
     try {
+      const headers = new Headers(init.headers);
+      headers.set("accept", "application/json");
+      if (init.body !== undefined && init.body !== null) headers.set("content-type", "application/json");
       response = await fetch(url, { ...init, headers, signal: controller.signal, cache: "no-store", redirect: "error" });
     } catch (error) {
       clearTimeout(timeout);
