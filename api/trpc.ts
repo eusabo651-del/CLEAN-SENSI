@@ -104,13 +104,13 @@ function asLicense(key: LicenseRecord) {
     planId: key.type ?? "custom",
     durationValue: duration.value,
     durationUnit: duration.unit,
-    expiresAt: expires,
+    expiresAt: expires?.toISOString() ?? null,
     status: key.status ?? (isExpiredKey(key) ? "revoked" : "active"),
     deviceId: key.device || null,
     used: Boolean(key.used || key.device || key.activatedAt),
-    lastLoginAt: key.activatedAt ? new Date(key.activatedAt * 1000) : null,
-    createdAt: new Date(key.createdAt * 1000),
-    updatedAt: new Date(),
+    lastLoginAt: key.activatedAt ? new Date(key.activatedAt * 1000).toISOString() : null,
+    createdAt: new Date(key.createdAt * 1000).toISOString(),
+    updatedAt: new Date().toISOString(),
   };
 }
 function bodyInput(input: any) {
