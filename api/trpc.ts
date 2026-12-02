@@ -204,7 +204,26 @@ function respond(res: any, status: number, value: unknown) {
   res.end(JSON.stringify(res.__trpcBatch ? [value] : value));
 }
 function ok(res: any, value: unknown) { return respond(res, 200, { result: { data: superjson.serialize(value) } }); }
-function fail(res: any, status: number, message: string) { return respond(res, status, { error: { json: { message } } }); }
+function trpcErrorCode(status: number) {
+  if (status === 400) return -32600;
+  if (status === 401) return -32001;
+  if (status === 403) return -32003;
+  if (status === 404) return -32004;
+  if (status === 409) return -32009;
+  if (status === 429) return -32029;
+  return -32603;
+}
+function fail(res: any, status: number, message: string) {
+  return respond(res, status, {
+    error: {
+      json: {
+        message,
+        code: trpcErrorCode(status),
+        data: { code: status === 401 ? "UNAUTHORIZED" : status === 403 ? "FORBIDDEN" : status >= 500 ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST", httpStatus: status },
+      },
+    },
+  });
+}
 
 export default async function trpc(req: any, res: any) {
   try {
