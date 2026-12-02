@@ -97,7 +97,7 @@ async function requestJson<T>(url: URL, init: RequestInit = {}): Promise<T> {
       const headers = new Headers(init.headers);
       headers.set("accept", "application/json");
       if (init.body !== undefined && init.body !== null) headers.set("content-type", "application/json");
-      response = await fetch(url, { ...init, headers, signal: controller.signal, cache: "no-store", redirect: "error" });
+      response = await fetch(url.toString(), { ...init, headers, signal: controller.signal, cache: "no-store", redirect: "error" });
     } catch (error) {
       clearTimeout(timeout);
       const timedOut = error instanceof Error && error.name === "AbortError";
