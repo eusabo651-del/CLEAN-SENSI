@@ -1,4 +1,3 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 const superjson = { serialize(value: unknown) { return { json: value }; } };
 
 type LicenseRecord = {
@@ -66,7 +65,12 @@ const VALID_DURATION_UNITS = new Set<string>(DURATION_UNITS);
 const SESSION_COOKIE = "rbxis_session_v3";
 const secret = () => process.env.RBXIS_SESSION_SECRET || "";
 const encode = (value: string) => Buffer.from(value).toString("base64url");
-const sign = (payload: string) => createHmac("sha256", secret()).update(payload).digest("base64url");
+function simpleSignature(value: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) { hash ^= value.charCodeAt(index); hash = Math.imul(hash, 16777619); }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+const sign = (payload: string) => simpleSignature(`${payload}.${secret()}`);
 
 function durationInDays(value: number, unit: (typeof DURATION_UNITS)[number]) {
   if (unit === "hours") return value / 24;
@@ -115,8 +119,7 @@ function readSession(req: any) {
   const [payload, signature] = token.split(".");
   if (!payload || !signature) return null;
   const expected = sign(payload);
-  const a = Buffer.from(expected), b = Buffer.from(signature);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  if (expected !== signature) return null;
   try {
     const session = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     return (session.role === "admin" || session.role === "user") && session.expiresAt > Date.now() ? session : null;
@@ -233,7 +236,10 @@ async function notifyInvalidAdminLogin(req: any) {
   }
 }
 function buildSensitivity(seed: string, device = "") {
-  const digest = createHash("sha256").update(seed).digest();
+  const digest: number[] = [];
+  let state = 2166136261;
+  for (let index = 0; index < seed.length; index++) { state ^= seed.charCodeAt(index); state = Math.imul(state, 16777619); }
+  for (let index = 0; index < 32; index++) { state = Math.imul(state ^ index, 16777619); digest.push((state >>> 0) & 255); }
   const n = (index: number) => digest[index] ?? 0;
   const normalized = device.toLowerCase();
   const isOther = normalized.includes("outros");
