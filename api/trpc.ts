@@ -372,6 +372,8 @@ export default async function trpc(req: any, res: any) {
       const typed = error as { httpStatus: number; message: string };
       return fail(res, typed.httpStatus, typed.message);
     }
-    return fail(res, 500, "Internal server error");
+    const message = error instanceof Error && error.message.trim() ? error.message.trim().slice(0, 240) : "Internal server error";
+    console.error("CLEAN-SENSI tRPC error", { path, message, name: error instanceof Error ? error.name : typeof error });
+    return fail(res, 500, message);
   }
 }
