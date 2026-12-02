@@ -28,7 +28,6 @@ describe("Purpou licenses API client", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.stubEnv("LICENSES_API_URL", "https://purpou.example/licencas");
-    vi.stubEnv("CLEAN_SENSI_SYNC_TOKEN", token);
   });
 
   afterEach(() => {
@@ -43,7 +42,7 @@ describe("Purpou licenses API client", () => {
     expect(() => normalizeLicenseRecord({ ...record("p-1", "K-1"), status: "mystery" })).toThrow("status");
   });
 
-  it("does not expose the sync token or upstream body when authentication is rejected", async () => {
+  it("does not expose the sync token or upstream body when the public API rejects a write", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if ((init?.method ?? "GET") === "GET") return new Response("[]", { status: 200 });
       return new Response(`rejected ${token}`, { status: 403 });
@@ -63,7 +62,7 @@ describe("Purpou licenses API client", () => {
       expect((error as Error).message).not.toContain("rejected");
     }
     const write = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
-    expect(new Headers(write?.[1]?.headers).get("x-api-key")).toBe(token);
+    expect(new Headers(write?.[1]?.headers).get("x-api-key")).toBeNull();
   });
 
   it("uses POST /api/import for a single record and accepts only a confirmed upsert response", async () => {
@@ -103,7 +102,7 @@ describe("Purpou licenses API client", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("sends at most 1,000 unique IDs to the protected atomic delete endpoint", async () => {
+  it("sends at most 1,000 unique IDs to the public atomic delete endpoint", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ success: true, count: body.ids.length, deleted: body.ids.length }), { status: 200, headers: { "content-type": "application/json" } });
@@ -116,6 +115,6 @@ describe("Purpou licenses API client", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(apiUrl(url).pathname).toBe("/api/delete-batch");
     expect(JSON.parse(String(init?.body)).ids).toHaveLength(1000);
-    expect(new Headers(init?.headers).get("x-api-key")).toBe(token);
+    expect(new Headers(init?.headers).get("x-api-key")).toBeNull();
   });
 });

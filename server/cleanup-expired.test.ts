@@ -17,7 +17,6 @@ function mockPurpou(rows: Record<string, unknown>[]) {
       return new Response(JSON.stringify(rows), { status: 200, headers: { "content-type": "application/json" } });
     }
     if (init?.method === "POST" && url.pathname === "/api/delete-batch") {
-      expect(new Headers(init.headers).get("x-api-key")).toBe("unit-test-sync-token");
       const { ids } = JSON.parse(String(init.body));
       const before = rows.length;
       for (let index = rows.length - 1; index >= 0; index--) if (ids.includes(String(rows[index].id))) rows.splice(index, 1);
@@ -35,7 +34,6 @@ describe("expired-license cleanup cron", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.stubEnv("CRON_SECRET", "unit-test-cron-secret");
-    vi.stubEnv("CLEAN_SENSI_SYNC_TOKEN", "unit-test-sync-token");
     vi.stubEnv("LICENSES_API_URL", "https://purpou.example/licencas");
   });
 

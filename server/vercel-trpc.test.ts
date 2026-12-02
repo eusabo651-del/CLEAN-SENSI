@@ -28,7 +28,6 @@ function mockPurpou(initial: Record<string, unknown>[] = []) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const method = init?.method ?? "GET";
-    if (method !== "GET") expect(new Headers(init?.headers).get("x-api-key")).toBe("unit-test-sync-token");
     if (method === "GET" && url.pathname === "/licencas") return new Response(JSON.stringify(rows), { status: 200, headers: { "content-type": "application/json" } });
     if (method === "POST" && url.pathname === "/api/import") {
       const body = JSON.parse(String(init?.body));
@@ -73,7 +72,6 @@ describe("Vercel tRPC license flows", () => {
     vi.resetModules();
     vi.stubEnv("RBXIS_ADMIN_KEY", "correct-admin-key");
     vi.stubEnv("RBXIS_SESSION_SECRET", "unit-test-session-secret");
-    vi.stubEnv("CLEAN_SENSI_SYNC_TOKEN", "unit-test-sync-token");
     vi.stubEnv("LICENSES_API_URL", "https://purpou.example/licencas");
     vi.stubEnv("DISCORD_ADMIN_LOGIN_WEBHOOK", "https://discord.com/api/webhooks/123/test-token");
   });
@@ -210,7 +208,7 @@ describe("Vercel tRPC license flows", () => {
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(2);
   });
 
-  it("fails closed when session, admin, or sync secrets are missing", async () => {
+  it("fails closed when session or admin secrets are missing", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("RBXIS_SESSION_SECRET", "");

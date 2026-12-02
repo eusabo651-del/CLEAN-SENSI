@@ -71,12 +71,6 @@ function actionUrl(path: string) {
   return url;
 }
 
-function syncToken() {
-  const token = process.env.CLEAN_SENSI_SYNC_TOKEN?.trim();
-  if (!token) failConfiguration("CLEAN_SENSI_SYNC_TOKEN não está configurado no backend.");
-  return token;
-}
-
 function statusError(status: number) {
   if (status === 401 || status === 403) {
     return new LicenseApiError("A API Purpou recusou a autenticação de integração (401/403). Verifique o segredo configurado no backend.", 502, "LICENSE_API_AUTH_REJECTED", status);
@@ -119,11 +113,10 @@ function requestDiscloud(url: URL, init: RequestInit): Promise<Response> {
   });
 }
 
-async function requestJson<T>(url: URL, init: RequestInit = {}, protectedWrite = false): Promise<T> {
+async function requestJson<T>(url: URL, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
   if (init.body !== undefined && init.body !== null) headers.set("content-type", "application/json");
-  if (protectedWrite) headers.set("x-api-key", syncToken());
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
@@ -279,7 +272,7 @@ export async function importLicenses(records: LicenseRecord | LicenseRecord[]): 
   const result = await requestJson<unknown>(actionUrl("/api/import"), {
     method: "POST",
     body: JSON.stringify(Array.isArray(records) ? normalized : normalized[0]),
-  }, true);
+  });
   if (!result || typeof result !== "object") {
     throw new LicenseApiError("A API Purpou não confirmou a gravação da licença.", 502, "LICENSE_API_WRITE_UNCONFIRMED");
   }
@@ -328,7 +321,7 @@ export async function updateLicenseById(id: string, patch: Partial<LicenseRecord
   const saved = normalizeLicenseRecord(await requestJson<unknown>(itemUrl(requireId(id)), {
     method: "PATCH",
     body: JSON.stringify(body),
-  }, true), true);
+  }), true);
   if (saved.id !== id) throw new LicenseApiError("A API Purpou retornou um ID diferente do solicitado.", 502, "LICENSE_API_WRITE_UNCONFIRMED");
   return saved;
 }
@@ -336,7 +329,7 @@ export async function updateLicenseById(id: string, patch: Partial<LicenseRecord
 export async function deleteLicenseById(id: string): Promise<{ success: true; alreadyMissing?: true }> {
   requireId(id);
   try {
-    const result = await requestJson<unknown>(itemUrl(id), { method: "DELETE" }, true);
+    const result = await requestJson<unknown>(itemUrl(id), { method: "DELETE" });
     if (!result || typeof result !== "object" || (result as Record<string, unknown>).success !== true) {
       throw new LicenseApiError("A API Purpou não confirmou a exclusão da licença.", 502, "LICENSE_API_WRITE_UNCONFIRMED");
     }
@@ -359,7 +352,7 @@ export async function deleteLicensesByIds(ids: string[]): Promise<{ success: tru
     result = await requestJson<unknown>(actionUrl("/api/delete-batch"), {
       method: "POST",
       body: JSON.stringify({ ids: uniqueIds }),
-    }, true);
+    });
   } catch (error) {
     // The current Discloud API exposes DELETE /licencas/:id, but not the
     // optional atomic /api/delete-batch route. Fall back safely when absent.
