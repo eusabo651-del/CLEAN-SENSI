@@ -92,7 +92,7 @@ describe("expired-license cleanup cron", () => {
     expect(JSON.parse(response.body).success).toBe(false);
   });
 
-  it("requires the Discloud batch-delete patch and never falls back to per-ID writes", async () => {
+  it("falls back to per-ID deletes when the optional batch route is unavailable", async () => {
     const now = Math.floor(Date.now() / 1000);
     const rows = [complete({ id: "expired", key: "EXPIRED", type: "hourly", expire: 1, used: true, device: "old-device", createdAt: now - 3601, activatedAt: now - 3601, expiresAt: now - 1 })];
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -103,9 +103,9 @@ describe("expired-license cleanup cron", () => {
     const handler = (await import("../api/cleanup-expired")).default;
     const response = makeResponse();
     await handler({ method: "GET", headers: { authorization: "Bearer unit-test-cron-secret" } }, response);
-    expect(response.statusCode).toBe(503);
-    expect(JSON.parse(response.body).error).toContain("/api/delete-batch");
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body).success).toBe(true);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1);
     expect(rows).toHaveLength(1);
   });
 

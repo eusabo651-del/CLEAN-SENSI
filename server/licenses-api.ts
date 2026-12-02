@@ -327,10 +327,19 @@ export async function deleteLicensesByIds(ids: string[]): Promise<{ success: tru
   if (uniqueIds.length > MAX_LICENSES_PER_DELETE) {
     throw new LicenseApiError(`A exclusão em lote aceita até ${MAX_LICENSES_PER_DELETE} licenças por chamada.`, 400, "LICENSE_DELETE_BATCH_SIZE");
   }
-  const result = await requestJson<unknown>(actionUrl("/api/delete-batch"), {
-    method: "POST",
-    body: JSON.stringify({ ids: uniqueIds }),
-  }, true);
+  let result: unknown;
+  try {
+    result = await requestJson<unknown>(actionUrl("/api/delete-batch"), {
+      method: "POST",
+      body: JSON.stringify({ ids: uniqueIds }),
+    }, true);
+  } catch (error) {
+    // The current Discloud API exposes DELETE /licencas/:id, but not the
+    // optional atomic /api/delete-batch route. Fall back safely when absent.
+    if (!(error instanceof LicenseApiError) || error.upstreamStatus !== 404) throw error;
+    for (const id of uniqueIds) await deleteLicenseById(id);
+    return { success: true, count: uniqueIds.length };
+  }
   if (!result || typeof result !== "object") {
     throw new LicenseApiError("A API Purpou não confirmou a exclusão em lote.", 502, "LICENSE_API_WRITE_UNCONFIRMED");
   }
