@@ -451,8 +451,8 @@ function AdminShell({ children, view, onChangeView, onLogout }: { children: Reac
 }
 
 function AdminOverview({ onGoLicenses }: { onGoLicenses: () => void }) {
-  const stats = trpc.admin.stats.useQuery();
-  const licenses = trpc.admin.licenses.useQuery();
+  const stats = trpc.admin.stats.useQuery(undefined, { retry: false });
+  const licenses = trpc.admin.licenses.useQuery(undefined, { retry: false });
   const latest = licenses.data?.slice(0, 4) ?? [];
   return <div className="admin-content"><div className="admin-heading"><div><span className="eyebrow"><span className="eyebrow-dot" /> VISÃO GERAL</span><h1>Seu painel de controle.</h1><p>Monitore acessos, licenças e a saúde do seu produto em um só lugar.</p></div><button className="primary-button" onClick={onGoLicenses}><PackagePlus size={17} /> Criar acesso</button></div><div className="stats-grid"><AdminStat label="Total de usuários" value={stats.data?.total ?? 0} detail="acessos criados" icon={Users} tone="red" /><AdminStat label="Licenças ativas" value={stats.data?.active ?? 0} detail="em funcionamento" icon={BadgeCheck} tone="green" /><AdminStat label="Chaves revogadas" value={stats.data?.revoked ?? 0} detail="não podem acessar" icon={Ban} tone="gray" /><AdminStat label="Dispositivos vinculados" value={latest.filter(item => item.deviceId).length} detail="últimos acessos" icon={Smartphone} tone="purple" /></div><div className="admin-overview-grid"><section className="admin-panel-card quick-panel"><div className="panel-title"><div><span className="card-step">ATIVIDADE</span><h3>Últimos acessos</h3></div><button className="text-button" onClick={onGoLicenses}>Ver todos <ChevronRight size={14} /></button></div>{latest.length === 0 ? <EmptyAdmin /> : <div className="admin-recent-list">{latest.map(item => <div key={item.id} className="admin-recent"><div className="mini-avatar">{String(item.username ?? item.accessKey ?? "Usuário").slice(0, 1).toUpperCase()}</div><div><b>{item.username}</b><span>{planName(item.planId)} · {item.deviceId ? "Dispositivo vinculado" : "Aguardando primeiro login"}</span></div><StatusPill status={item.status} /></div>)}</div>}</section><section className="admin-panel-card health-panel"><div className="panel-title"><div><span className="card-step">SAÚDE DO SISTEMA</span><h3>Operação segura</h3></div><ShieldCheck className="green-icon" size={20} /></div><div className="health-score"><div className="health-circle">100<span>%</span></div><div><b>Tudo funcionando</b><p>Banco de dados, autenticação e gerador operacionais.</p></div></div><div className="health-lines"><span><i /> API de licenças <b>Online</b></span><span><i /> Vínculo por HWID <b>Ativo</b></span><span><i /> Sessões seguras <b>Ativo</b></span></div></section></div></div>;
 }
@@ -462,8 +462,8 @@ function AdminQueryError({ error, onRetry }: { error: unknown; onRetry: () => vo
 function StatusPill({ status }: { status: string }) { return <span className={`status-pill ${status}`}><i />{status === "active" ? "Ativa" : status === "blocked" ? "Bloqueada" : "Revogada"}</span>; }
 
 function AdminLicenses() {
-  const licenses = trpc.admin.licenses.useQuery();
-  const stats = trpc.admin.stats.useQuery();
+  const licenses = trpc.admin.licenses.useQuery(undefined, { retry: false });
+  const stats = trpc.admin.stats.useQuery(undefined, { retry: false });
   const create = trpc.admin.createLicense.useMutation({ onSuccess: data => { setCreatedKey(data?.accessKey ?? ""); setFormOpen(false); licenses.refetch(); stats.refetch(); toast.success("Acesso criado com sucesso"); }, onError: error => toast.error(error.message) });
   const update = trpc.admin.updateLicense.useMutation({ onSuccess: () => { licenses.refetch(); stats.refetch(); toast.success("Licença atualizada"); }, onError: error => toast.error(error.message) });
   const revoke = trpc.admin.revokeLicense.useMutation({ onSuccess: () => { licenses.refetch(); stats.refetch(); toast.success("Chave revogada"); } });

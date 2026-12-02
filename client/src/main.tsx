@@ -6,6 +6,10 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.getRegistrations().then(registrations => registrations.forEach(registration => registration.update())).catch(() => undefined);
+}
+
 const queryClient = new QueryClient();
 const trpcClient = trpc.createClient({
   links: [
