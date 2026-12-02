@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import superjson from "superjson";
+const superjson = { serialize(value: unknown) { return { json: value }; } };
 
 type LicenseRecord = {
   id?: string; key: string; username?: string; used: boolean; device: string; expire: number; type: string;
