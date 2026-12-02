@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { request as httpsRequest } from "node:https";
 
 export type LicenseRecord = {
   id?: string;
@@ -89,30 +88,6 @@ function retryDelay(response: Response) {
   return Number.isFinite(value) && value > 0 ? value * 1000 : 300;
 }
 
-function isDiscloudUrl(url: URL) {
-  return url.hostname === "discloud.dev" || url.hostname.endsWith(".discloud.dev");
-}
-
-function requestDiscloud(url: URL, init: RequestInit): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const headers = Object.fromEntries(new Headers(init.headers).entries());
-    const request = httpsRequest(url, { method: init.method ?? "GET", headers }, response => {
-      const chunks: Buffer[] = [];
-      response.on("data", chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-      response.on("end", () => resolve(new Response(Buffer.concat(chunks), { status: response.statusCode ?? 502, headers: response.headers as Record<string, string> })));
-      response.on("error", reject);
-    });
-    request.setTimeout(REQUEST_TIMEOUT_MS, () => {
-      const error = new Error("Discloud request timed out");
-      error.name = "AbortError";
-      request.destroy(error);
-    });
-    request.on("error", reject);
-    if (init.body !== undefined && init.body !== null) request.write(typeof init.body === "string" ? init.body : String(init.body));
-    request.end();
-  });
-}
-
 async function requestJson<T>(url: URL, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
@@ -123,9 +98,7 @@ async function requestJson<T>(url: URL, init: RequestInit = {}): Promise<T> {
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let response: Response;
     try {
-      response = isDiscloudUrl(url)
-        ? await requestDiscloud(url, { ...init, headers })
-        : await fetch(url, { ...init, headers, signal: controller.signal, cache: "no-store", redirect: "error" });
+      response = await fetch(url, { ...init, headers, signal: controller.signal, cache: "no-store", redirect: "error" });
     } catch (error) {
       clearTimeout(timeout);
       const timedOut = error instanceof Error && error.name === "AbortError";
