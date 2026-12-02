@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import superjson from "superjson";
-import * as licenseApi from "../server/licenses-api";
-import type { LicenseRecord } from "../server/licenses-api";
+import * as licenseApi from "./license-client";
+import type { LicenseRecord } from "./license-client";
 
 function getLicenseApi() {
   return licenseApi;
