@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 export type LicenseRecord = {
   id?: string;
   key: string;
@@ -265,7 +263,7 @@ export async function createLicense(input: { username: string; type: string; exp
   const existingKeys = new Set(rows.map(row => row.key));
   let key = "";
   for (let attempt = 0; attempt < 5; attempt++) {
-    const candidate = `CLEAN-SENSI-${input.type}-${randomBytes(6).toString("hex").toUpperCase()}`;
+    const candidate = `CLEAN-SENSI-${input.type}-${crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
     if (!existingKeys.has(candidate)) { key = candidate; break; }
   }
   if (!key) throw new LicenseApiError("Não foi possível gerar uma key única. Tente novamente.", 503, "LICENSE_KEY_COLLISION");
