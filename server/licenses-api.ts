@@ -54,8 +54,14 @@ function collectionUrl() {
     return failConfiguration("LICENSES_API_URL deve usar HTTPS.");
   }
   const path = url.pathname.replace(/\/+$/, "");
-  url.pathname = path.endsWith("/licencas") ? path : `${path}/licencas`;
+  // MockAPI exposes the configured collection directly (for example /apikey),
+  // while the legacy Purpou service exposes its collection at /licencas.
+  url.pathname = url.hostname.endsWith("mockapi.io") || path.endsWith("/licencas") ? path : `${path}/licencas`;
   return url;
+}
+
+function isMockApi() {
+  return collectionUrl().hostname.endsWith("mockapi.io");
 }
 
 function itemUrl(id: string) {
@@ -72,7 +78,7 @@ function actionUrl(path: string) {
 
 function syncToken() {
   const token = process.env.CLEAN_SENSI_SYNC_TOKEN?.trim();
-  if (!token) failConfiguration("CLEAN_SENSI_SYNC_TOKEN não está configurado no backend.");
+  if (!token && !isMockApi()) failConfiguration("CLEAN_SENSI_SYNC_TOKEN não está configurado no backend.");
   return token;
 }
 
@@ -98,7 +104,10 @@ async function requestJson<T>(url: URL, init: RequestInit = {}, protectedWrite =
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
   if (init.body !== undefined && init.body !== null) headers.set("content-type", "application/json");
-  if (protectedWrite) headers.set("x-api-key", syncToken());
+  if (protectedWrite) {
+    const token = syncToken();
+    if (token) headers.set("x-api-key", token);
+  }
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
@@ -249,6 +258,17 @@ export async function importLicenses(records: LicenseRecord | LicenseRecord[]): 
   if (existing.length + additions > MAX_TOTAL_LICENSES) {
     throw new LicenseApiError("O limite configurado de 1.000 keys seria ultrapassado.", 409, "LICENSE_TOTAL_LIMIT");
   }
+  if (isMockApi()) {
+    const saved: LicenseRecord[] = [];
+    for (const row of normalized) {
+      const result = await requestJson<unknown>(collectionUrl(), {
+        method: "POST",
+        body: JSON.stringify(row),
+      }, true);
+      saved.push(normalizeLicenseRecord(result, true));
+    }
+    return saved;
+  }
   const result = await requestJson<unknown>(actionUrl("/api/import"), {
     method: "POST",
     body: JSON.stringify(Array.isArray(records) ? normalized : normalized[0]),
@@ -326,6 +346,10 @@ export async function deleteLicensesByIds(ids: string[]): Promise<{ success: tru
   if (uniqueIds.length === 0) return { success: true, count: 0 };
   if (uniqueIds.length > MAX_LICENSES_PER_DELETE) {
     throw new LicenseApiError(`A exclusão em lote aceita até ${MAX_LICENSES_PER_DELETE} licenças por chamada.`, 400, "LICENSE_DELETE_BATCH_SIZE");
+  }
+  if (isMockApi()) {
+    for (const id of uniqueIds) await deleteLicenseById(id);
+    return { success: true, count: uniqueIds.length };
   }
   const result = await requestJson<unknown>(actionUrl("/api/delete-batch"), {
     method: "POST",
